@@ -1,0 +1,20 @@
+version: '3.8'
+
+services:
+  scanner:
+    build: .
+    ports:
+      - '3000:3000'
+    volumes:
+      - ./data:/data
+      - /var/run/dbus:/var/run/dbus
+    environment:
+      - DATA_DIR=/data
+      - SCAN_RESOLUTION=300
+      - SCAN_MODE=Color
+      - PAPERLESS_URL=${PAPERLESS_URL:-}
+      - PAPERLESS_TOKEN=${PAPERLESS_TOKEN:-}
+    devices:
+      - /dev/bus/usb:/dev/bus/usb
+    privileged: true
+    restart: unless-stopped
