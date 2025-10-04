@@ -4,7 +4,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { DeviceInfo, ScanOptions, ScanResult, ScanFile } from '../types/scanner';
 import { markScanPending, markScanReady, getAllMetadata } from './metadata-service';
-import { getPdfPageCount, interleavePdfs } from './pdf-service';
+import { getPdfPageCount, interleavePdfs, extractPdfPreviews, deletePdfPreviews } from './pdf-service';
 
 const execAsync = promisify(exec);
 
@@ -206,6 +206,13 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
           throw new Error('Generated PDF is corrupted');
         }
         
+        // Generate previews for front pages
+        try {
+          await extractPdfPreviews(filename);
+        } catch (error) {
+          console.warn('Failed to generate previews:', error);
+        }
+        
         await markScanReady(filename);
         
         return {
@@ -243,6 +250,13 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
         filepath = path.join(DATA_DIR, filename);
         
         await interleavePdfs(options.duplexFrontFile, backFilename, filename);
+        
+        // Generate previews for the final interleaved document
+        try {
+          await extractPdfPreviews(filename);
+        } catch (error) {
+          console.warn('Failed to generate previews:', error);
+        }
         
         await markScanReady(filename);
         
@@ -296,6 +310,14 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
         await fs.unlink(filepath).catch(() => {});
         throw new Error('Generated PDF is corrupted even after fallback');
       }
+    }
+    
+    // Generate previews immediately after successful scan
+    try {
+      await extractPdfPreviews(filename);
+    } catch (error) {
+      console.warn('Failed to generate previews:', error);
+      // Don't fail the scan if preview generation fails
     }
     
     // Mark as ready after successful scan

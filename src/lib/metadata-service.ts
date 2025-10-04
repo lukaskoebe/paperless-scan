@@ -1,5 +1,6 @@
 import fs from 'fs/promises';
 import path from 'path';
+import { deletePdfPreviews } from './pdf-service';
 
 const DATA_DIR = process.env.DATA_DIR || '/data';
 const METADATA_FILE = path.join(DATA_DIR, '.metadata.json');
@@ -103,6 +104,10 @@ export async function deleteUploadedScans(): Promise<{ deleted: string[]; errors
       try {
         const filepath = path.join(DATA_DIR, filename);
         await fs.unlink(filepath);
+        
+        // Delete preview images
+        await deletePdfPreviews(filename).catch(() => {});
+        
         delete metadata.scans[filename];
         deleted.push(filename);
       } catch (error) {
@@ -127,6 +132,10 @@ export async function deleteAllScans(): Promise<{ deleted: string[]; errors: str
     try {
       const filepath = path.join(DATA_DIR, filename);
       await fs.unlink(filepath);
+
+      // Delete preview images
+      await deletePdfPreviews(filename).catch(() => {});
+
       delete metadata.scans[filename];
       deleted.push(filename);
     } catch (error) {

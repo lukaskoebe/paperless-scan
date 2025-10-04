@@ -177,7 +177,7 @@ export async function interleavePdfs(
 }
 
 /**
- * Extract PDF pages as images for preview
+ * Extract PDF pages as images for preview with compression
  */
 export async function extractPdfPreviews(
   filename: string
@@ -186,18 +186,37 @@ export async function extractPdfPreviews(
   const previewDir = path.join(DATA_DIR, '.previews', filename.replace('.pdf', ''));
   
   try {
+    // Check if previews already exist
+    try {
+      await fs.access(previewDir);
+      const existingFiles = await fs.readdir(previewDir);
+      if (existingFiles.length > 0) {
+        // Previews already exist, return them
+        const imageFiles = existingFiles
+          .filter(f => f.endsWith('.jpg'))
+          .sort()
+          .map(f => path.join('.previews', filename.replace('.pdf', ''), f));
+        if (imageFiles.length > 0) {
+          return imageFiles;
+        }
+      }
+    } catch {
+      // Directory doesn't exist, create it
+    }
+
     // Create preview directory
     await fs.mkdir(previewDir, { recursive: true });
     
-    // Extract pages as PNG images (low resolution for previews)
+    // Extract pages as JPEG images with compression (low resolution for previews)
     // pdftoppm adds -1, -2, etc. to the output prefix
+    // Using JPEG with quality 75 for good compression
     const outputPrefix = path.join(previewDir, 'page');
-    await execAsync(`pdftoppm -png -r 72 "${filepath}" "${outputPrefix}"`);
+    await execAsync(`pdftoppm -jpeg -jpegopt quality=75 -r 72 "${filepath}" "${outputPrefix}"`);
     
     // Get list of generated images
     const files = await fs.readdir(previewDir);
     const imageFiles = files
-      .filter(f => f.endsWith('.png'))
+      .filter(f => f.endsWith('.jpg'))
       .sort()
       .map(f => path.join('.previews', filename.replace('.pdf', ''), f));
     
@@ -205,5 +224,26 @@ export async function extractPdfPreviews(
   } catch (error) {
     console.error('Failed to extract PDF previews:', error);
     return [];
+  }
+}
+
+/**
+ * Delete preview images for a PDF
+ */
+export async function deletePdfPreviews(
+  filename: string
+): Promise<void> {
+  const previewDir = path.join(DATA_DIR, '.previews', filename.replace('.pdf', ''));
+  
+  try {
+    // Delete all files in preview directory
+    const files = await fs.readdir(previewDir);
+    for (const file of files) {
+      await fs.unlink(path.join(previewDir, file)).catch(() => {});
+    }
+    // Remove the directory
+    await fs.rmdir(previewDir).catch(() => {});
+  } catch (error) {
+    // Directory might not exist, ignore
   }
 }

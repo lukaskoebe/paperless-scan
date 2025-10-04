@@ -17,7 +17,7 @@ export const APIRoute = createAPIFileRoute('/api/download/$')({
       }
       
       // Allow both PDF files and PNG preview images
-      if (!_splat?.endsWith('.png') && !_splat?.endsWith('.pdf')) {
+      if (!_splat?.endsWith('.png') && !_splat?.endsWith('.pdf') && !_splat?.endsWith('.jpg')) {
         return new Response('Only PDF and PNG files can be downloaded', { status: 400 });
       }
       
@@ -32,7 +32,7 @@ export const APIRoute = createAPIFileRoute('/api/download/$')({
       const fileBuffer = await fs.readFile(filepath);
       
       // Determine content type based on file extension
-      const contentType = _splat.endsWith('.png') ? 'image/png' : 'application/pdf';
+      const contentType = _splat.endsWith('.png') ? 'image/png' : _splat.endsWith('.jpg') ? 'image/jpeg' : 'application/pdf';
       const disposition = _splat.endsWith('.png') ? 'inline' : `attachment; filename="${path.basename(_splat)}"`;
       
       return new Response(new Uint8Array(fileBuffer), {
