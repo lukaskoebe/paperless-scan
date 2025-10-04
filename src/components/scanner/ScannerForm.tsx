@@ -22,6 +22,9 @@ export function ScannerForm() {
   const [mode, setMode] = useState<ScanOptions['mode']>('Color');
   const [source, setSource] = useState<ScanOptions['source']>('Flatbed');
   const [batch, setBatch] = useState(false);
+  const [duplex, setDuplex] = useState(false);
+  const [duplexStep, setDuplexStep] = useState<'front' | 'back' | null>(null);
+  const [duplexFrontFile, setDuplexFrontFile] = useState<string | null>(null);
   
   // Status messages
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
@@ -43,7 +46,28 @@ export function ScannerForm() {
     mutationFn: (options: ScanOptions) => performScan({ data: options }),
     onSuccess: (result) => {
       if (result.success) {
-        setStatusMessage({ type: 'success', text: result.message || 'Scan completed successfully. Use "Edit & Upload" to review and upload.' });
+        // Handle duplex workflow
+        if (duplex && duplexStep === 'front') {
+          setDuplexStep('back');
+          setDuplexFrontFile(result.filename || null);
+          setStatusMessage({ 
+            type: 'success', 
+            text: result.message || 'Front pages scanned. Now flip the stack and scan the back pages.' 
+          });
+        } else if (duplex && duplexStep === 'back') {
+          setDuplexStep(null);
+          setDuplexFrontFile(null);
+          setDuplex(false);
+          setStatusMessage({ 
+            type: 'success', 
+            text: result.message || 'Duplex scan completed successfully!' 
+          });
+        } else {
+          setStatusMessage({ 
+            type: 'success', 
+            text: result.message || 'Scan completed successfully. Use "Edit & Upload" to review and upload.' 
+          });
+        }
         
         // Refresh recent scans list
         queryClient.invalidateQueries({ queryKey: ['recentScans'] });
@@ -53,10 +77,15 @@ export function ScannerForm() {
     },
     onError: (error) => {
       setStatusMessage({ type: 'error', text: error.message });
+      // Reset duplex state on error
+      if (duplex) {
+        setDuplexStep(null);
+        setDuplexFrontFile(null);
+      }
     },
   });
   
-  const handleScan = (e: React.FormEvent) => {
+  const handleScan = (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
     setStatusMessage(null);
     
@@ -66,6 +95,9 @@ export function ScannerForm() {
       mode,
       source,
       batch,
+      duplex: duplex && batch && source === 'ADF',
+      duplexStep: duplex && batch && source === 'ADF' ? (duplexStep || 'front') : undefined,
+      duplexFrontFile: duplexStep === 'back' ? duplexFrontFile || undefined : undefined,
     };
     
     scanMutation.mutate(options);
@@ -78,6 +110,7 @@ export function ScannerForm() {
   // Set default values from server when they load
   useEffect(() => {
     if (defaultOptions) {
+      console.log('Loaded default options:', defaultOptions);
       setResolution(defaultOptions.resolution);
       setMode(defaultOptions.mode);
       setSource(defaultOptions.source);
@@ -178,12 +211,60 @@ export function ScannerForm() {
               id="batch"
               type="checkbox"
               checked={batch}
-              onChange={(e) => setBatch(e.target.checked)}
+              onChange={(e) => {
+                setBatch(e.target.checked);
+                if (!e.target.checked) {
+                  setDuplex(false);
+                  setDuplexStep(null);
+                  setDuplexFrontFile(null);
+                }
+              }}
               disabled={scanMutation.isPending || source === 'Flatbed'}
               className="w-4 h-4"
             />
             <Label htmlFor="batch">Batch Mode (Multi-page)</Label>
           </div>
+          
+          {/* Duplex Mode */}
+          {batch && source === 'ADF' && (
+            <div className="space-y-2">
+              <div className="flex items-center space-x-2">
+                <input
+                  id="duplex"
+                  type="checkbox"
+                  checked={duplex}
+                  onChange={(e) => {
+                    setDuplex(e.target.checked);
+                    if (e.target.checked) {
+                      setDuplexStep('front');
+                      setDuplexFrontFile(null);
+                    } else {
+                      setDuplexStep(null);
+                      setDuplexFrontFile(null);
+                    }
+                  }}
+                  disabled={scanMutation.isPending}
+                  className="w-4 h-4"
+                />
+                <Label htmlFor="duplex">Duplex Mode (Manual two-sided scan)</Label>
+              </div>
+              
+              {duplex && duplexStep && (
+                <div className="p-3 bg-blue-50 border border-blue-200 rounded-md">
+                  <div className="flex items-center gap-2">
+                    <Badge className="bg-blue-500">
+                      {duplexStep === 'front' ? 'Step 1 of 2' : 'Step 2 of 2'}
+                    </Badge>
+                    <span className="text-sm text-blue-800 font-medium">
+                      {duplexStep === 'front' 
+                        ? '📄 Place documents face-down in ADF (scan front pages)' 
+                        : '🔄 Flip the stack over and place in ADF (scan back pages)'}
+                    </span>
+                  </div>
+                </div>
+              )}
+            </div>
+          )}
           
           {/* Scan Button */}
           <Button
@@ -196,6 +277,8 @@ export function ScannerForm() {
                 <Spinner className="w-4 h-4 mr-2" />
                 Scanning...
               </>
+            ) : duplex && duplexStep === 'back' ? (
+              '📄 Scan Back Pages'
             ) : (
               'Start Scan'
             )}

@@ -1,17 +1,14 @@
 // Scanner-related TypeScript types
+import type { z } from 'zod';
+import type { scanOptionsSchema, pageRotationSchema } from '../lib/scanner-api';
 
 export interface DeviceInfo {
   id: string;
   displayName: string;
 }
 
-export interface ScanOptions {
-  device?: string;
-  resolution: number;
-  mode: 'Color' | 'Gray' | 'Lineart';
-  source: 'Flatbed' | 'ADF' | 'ADF Duplex';
-  batch: boolean;
-}
+// Derive ScanOptions from the Zod schema to ensure they stay in sync
+export type ScanOptions = z.infer<typeof scanOptionsSchema>;
 
 export interface ScanResult {
   success: boolean;
@@ -41,10 +38,8 @@ export interface UploadResult {
   error?: string;
 }
 
-export interface PageRotation {
-  pageNumber: number;
-  rotation: 0 | 90 | 180 | 270;
-}
+// Derive PageRotation from the Zod schema to ensure they stay in sync
+export type PageRotation = z.infer<typeof pageRotationSchema>;
 
 export interface DocumentEdit {
   filename: string;

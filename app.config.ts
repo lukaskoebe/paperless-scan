@@ -11,7 +11,12 @@ export default defineConfig({
         projects: ["./tsconfig.json"],
       }),
     ],
-  },
+    server: {
+      watch: {
+        ignored: ['**/.data/**'],
+      },
+    },
+  } as any,
   server: {
     preset: "vercel",
   },

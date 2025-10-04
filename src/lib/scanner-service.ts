@@ -4,7 +4,7 @@ import fs from 'fs/promises';
 import path from 'path';
 import type { DeviceInfo, ScanOptions, ScanResult, ScanFile } from '../types/scanner';
 import { markScanPending, markScanReady, getAllMetadata } from './metadata-service';
-import { getPdfPageCount } from './pdf-service';
+import { getPdfPageCount, interleavePdfs } from './pdf-service';
 
 const execAsync = promisify(exec);
 
@@ -185,8 +185,83 @@ export async function scan(options: ScanOptions): Promise<ScanResult> {
   await ensureDataDir();
   
   const timestamp = new Date().toISOString().replace(/[-:]/g, '').split('.')[0];
-  const filename = `scan-${timestamp}.pdf`;
-  const filepath = path.join(DATA_DIR, filename);
+  let filename: string;
+  let filepath: string;
+  
+  // Handle duplex scanning
+  if (options.duplex && options.duplexStep) {
+    if (options.duplexStep === 'front') {
+      // First step: scan front pages
+      filename = `scan-${timestamp}-front.pdf`;
+      filepath = path.join(DATA_DIR, filename);
+      
+      await markScanPending(filename);
+      
+      try {
+        await scanMultiPage(options, filepath);
+        const isValid = await validatePdf(filepath);
+        
+        if (!isValid) {
+          await fs.unlink(filepath).catch(() => {});
+          throw new Error('Generated PDF is corrupted');
+        }
+        
+        await markScanReady(filename);
+        
+        return {
+          success: true,
+          filename,
+          filepath,
+          message: 'Front pages scanned. Now flip the stack and scan the back pages.',
+        };
+      } catch (error) {
+        await markScanReady(filename).catch(() => {});
+        throw error;
+      }
+    } else {
+      // Second step: scan back pages and interleave
+      const backFilename = `scan-${timestamp}-back.pdf`;
+      const backFilepath = path.join(DATA_DIR, backFilename);
+      
+      await markScanPending(backFilename);
+      
+      try {
+        await scanMultiPage(options, backFilepath);
+        const isValid = await validatePdf(backFilepath);
+        
+        if (!isValid) {
+          await fs.unlink(backFilepath).catch(() => {});
+          throw new Error('Generated PDF is corrupted');
+        }
+        
+        // Interleave with front pages
+        if (!options.duplexFrontFile) {
+          throw new Error('Front file not specified for duplex back scan');
+        }
+        
+        filename = `scan-${timestamp}.pdf`;
+        filepath = path.join(DATA_DIR, filename);
+        
+        await interleavePdfs(options.duplexFrontFile, backFilename, filename);
+        
+        await markScanReady(filename);
+        
+        return {
+          success: true,
+          filename,
+          filepath,
+          message: 'Duplex scan completed successfully. Pages have been interleaved.',
+        };
+      } catch (error) {
+        await markScanReady(backFilename).catch(() => {});
+        throw error;
+      }
+    }
+  }
+  
+  // Regular scanning (non-duplex)
+  filename = `scan-${timestamp}.pdf`;
+  filepath = path.join(DATA_DIR, filename);
   
   // Mark as pending before starting
   await markScanPending(filename);

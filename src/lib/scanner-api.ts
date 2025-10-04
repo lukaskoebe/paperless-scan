@@ -27,12 +27,15 @@ export const checkPaperlessConfig = createServerFn().handler(async () => {
 });
 
 // Scan options schema
-const scanOptionsSchema = z.object({
+export const scanOptionsSchema = z.object({
   device: z.string().optional(),
   resolution: z.number().min(75).max(1200),
   mode: z.enum(['Color', 'Gray', 'Lineart']),
   source: z.enum(['Flatbed', 'ADF', 'ADF Duplex']),
   batch: z.boolean(),
+  duplex: z.boolean().optional(),
+  duplexStep: z.enum(['front', 'back']).optional(),
+  duplexFrontFile: z.string().optional(),
 });
 
 // Perform a scan
@@ -43,7 +46,7 @@ export const performScan = createServerFn()
   });
 
 // Upload to paperless schema
-const uploadSchema = z.object({
+export const uploadSchema = z.object({
   filepath: z.string(),
   filename: z.string(),
 });
@@ -56,12 +59,14 @@ export const uploadToPaperless = createServerFn()
   });
 
 // PDF manipulation functions
-const editPdfSchema = z.object({
+export const pageRotationSchema = z.object({
+  pageNumber: z.number(),
+  rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
+});
+
+export const editPdfSchema = z.object({
   filename: z.string(),
-  rotations: z.array(z.object({
-    pageNumber: z.number(),
-    rotation: z.union([z.literal(0), z.literal(90), z.literal(180), z.literal(270)]),
-  })),
+  rotations: z.array(pageRotationSchema),
   pageOrder: z.array(z.number()),
 });
 
@@ -73,7 +78,7 @@ export const applyPdfEdits = createServerFn()
   });
 
 // Extract PDF previews
-const previewSchema = z.object({ filename: z.string() });
+export const previewSchema = z.object({ filename: z.string() });
 export const extractPdfPreviews = createServerFn()
   .validator(previewSchema)
   .handler(async ({ data }) => {

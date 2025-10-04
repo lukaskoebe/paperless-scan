@@ -125,6 +125,58 @@ export async function applyPdfEdits(
 }
 
 /**
+ * Interleave two PDFs for duplex scanning
+ * frontPdf contains pages 1, 3, 5, 7, ...
+ * backPdf contains pages 2, 4, 6, 8, ... (in reverse order as they come from scanner)
+ */
+export async function interleavePdfs(
+  frontFilename: string,
+  backFilename: string,
+  outputFilename: string
+): Promise<void> {
+  const frontPath = path.join(DATA_DIR, frontFilename);
+  const backPath = path.join(DATA_DIR, backFilename);
+  const outputPath = path.join(DATA_DIR, outputFilename);
+  
+  try {
+    // Get page counts
+    const frontPageCount = await getPdfPageCount(frontPath);
+    const backPageCount = await getPdfPageCount(backPath);
+    
+    // Build interleave command
+    // For example: if front has 3 pages and back has 3 pages
+    // We want: front-1, back-3, front-2, back-2, front-3, back-1
+    // (back pages are reversed because they come out upside down from ADF)
+    
+    const pageSpec: string[] = [];
+    const maxPages = Math.max(frontPageCount, backPageCount);
+    
+    for (let i = 1; i <= maxPages; i++) {
+      // Add front page
+      if (i <= frontPageCount) {
+        pageSpec.push(`A${i}`);
+      }
+      // Add back page (reversed order)
+      const backPageNum = backPageCount - i + 1;
+      if (backPageNum > 0 && backPageNum <= backPageCount) {
+        pageSpec.push(`B${backPageNum}`);
+      }
+    }
+    
+    // Use pdftk to interleave
+    const cmd = `pdftk A="${frontPath}" B="${backPath}" cat ${pageSpec.join(' ')} output "${outputPath}"`;
+    await execAsync(cmd);
+    
+    // Clean up front and back files
+    await fs.unlink(frontPath).catch(() => {});
+    await fs.unlink(backPath).catch(() => {});
+  } catch (error) {
+    console.error('Failed to interleave PDFs:', error);
+    throw error;
+  }
+}
+
+/**
  * Extract PDF pages as images for preview
  */
 export async function extractPdfPreviews(
